@@ -4,8 +4,9 @@ name: Release wiki
 #   stage-deployed <tag>: open page lists PRs from the last prod tag up to <tag>
 #   prod-deployed  <tag>: stamps the open page with the prod deploy date and opens the next page
 #
-# Triggered by a repository_dispatch from the deploy system (e.g. after a Slack "Deploy" button
-# finishes), or manually from the Actions tab.
+# Triggered by a repository_dispatch from the deploy system once the ArgoCD rollout completes
+# (deployment_success), not when the Slack "Deploy" button is clicked; or manually from the Actions tab.
+# client_payload: { "tag": "<tag or bare version>" }
 
 on:
   repository_dispatch:
@@ -18,7 +19,7 @@ on:
         options: [stage-deployed, prod-deployed]
         required: true
       tag:
-        description: Deployed tag (e.g. v1.2.0)
+        description: Deployed tag or version (e.g. v1.2.0, 1.2.0)
         required: true
 
 permissions:
@@ -41,11 +42,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Validate tag
+      # The deploy pipeline sends ArgoCD's appVersion, which has no "v" (e.g. 1.2.0), while repos
+      # tag v1.2.0. Resolve whichever tag exists and use that from here on.
+      - name: Resolve tag
         run: |
           [ -n "$TAG" ] || { echo "::error::No tag provided"; exit 1; }
-          git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null \
-            || { echo "::error::Tag $TAG not found"; exit 1; }
+          version="${TAG#v}"
+          candidates=("$TAG" "v$version" "$version")
+          for c in "${candidates[@]}"; do
+            if git rev-parse --verify --quiet "refs/tags/$c" >/dev/null; then
+              echo "Resolved $TAG to tag $c"
+              echo "TAG=$c" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::No tag found for $TAG (tried: ${candidates[*]})"
+          exit 1
 
       - name: Clone wiki
         run: git clone "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki

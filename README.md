@@ -26,6 +26,8 @@ gh api repos/OWNER/REPO/dispatches \
   -f "client_payload[tag]=v1.1.0"
 ```
 
+`tag` can be the tag itself or a bare version: `1.1.0` resolves to `v1.1.0`.
+
 Or run **Release wiki** manually from the Actions tab.
 
 ## First run
